@@ -53,13 +53,59 @@ class _HomeState extends State<LedgerHome>{
  void toast(String s)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));
  Future<void> startVoice()async{if(!await speech.initialize()){toast('التعرف الصوتي غير متاح');return;}setState(()=>listening=true);await speech.listen(localeId:voiceLocale,listenFor:const Duration(seconds:15),pauseFor:const Duration(seconds:3),onResult:(r){if(r.finalResult){speech.stop();if(mounted)setState(()=>listening=false);processVoice(r.recognizedWords);}});}
  (String,int)? parseArabic(String input){
-  final s=norm(input).replaceAll('ريالات',' ').replaceAll('ريال',' ').replaceAll('جنيه',' ').trim();
+  String clean(String value){
+    return value
+      .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'),'')
+      .replaceAll('أ','ا').replaceAll('إ','ا').replaceAll('آ','ا')
+      .replaceAll('ى','ي').replaceAll('ة','ه')
+      .replaceAll('٬',',').replaceAll('،',',')
+      .replaceAll(RegExp(r'ريالات?|ريال|جنيه|دولار|فقط'),' ')
+      .replaceAll(RegExp(r'[^0-9,\\sء-ي]'),' ')
+      .replaceAll(RegExp(r'\\s+'),' ').trim();
+  }
+  final s=clean(norm(input));
   final digit=RegExp(r'[0-9][0-9,]*').firstMatch(s);
-  if(digit!=null){final amount=int.tryParse(digit.group(0)!.replaceAll(',',''))??0;final name=s.substring(0,digit.start).trim();if(amount>0&&name.isNotEmpty)return(name,amount);}
-  const n={'واحد':1,'واحدة':1,'واحده':1,'اثنين':2,'اثنان':2,'اتنين':2,'ثلاثة':3,'ثلاث':3,'أربعة':4,'اربعة':4,'أربع':4,'اربع':4,'خمسة':5,'خمس':5,'ستة':6,'سبعة':7,'ثمانية':8,'ثمانيه':8,'تسعة':9,'عشرة':10,'أحد':1,'احد':1,'عشر':10,'عشرين':20,'عشرون':20,'ثلاثين':30,'ثلاثون':30,'أربعين':40,'اربعين':40,'خمسين':50,'ستين':60,'سبعين':70,'ثمانين':80,'تسعين':90,'مئة':100,'مائة':100,'مية':100,'مئتين':200,'مائتين':200,'ثلاثمئة':300,'ثلاثمائة':300,'أربعمئة':400,'خمسمئة':500,'خمسمائة':500,'ستمئة':600,'سبعمئة':700,'ثمانمئة':800,'تسعمئة':900,'ألف':1000,'الف':1000,'ألفين':2000,'الفين':2000,'آلاف':1000,'الاف':1000,'ألفاً':1000,'ألفا':1000};
-  final words=s.split(RegExp(r'\s+'));int start=-1,total=0,current=0;bool begun=false;
-  for(var i=0;i<words.length;i++){final w=words[i].replaceAll(RegExp(r'[،,.]'),'');if(n.containsKey(w)){if(!begun){start=i;begun=true;}final v=n[w]!;if(v==1000){total+=(current==0?1:current)*1000;current=0;}else if(v>=100){current+=v;}else{current+=v;}}else if(w=='و'&&begun){continue;}else if(begun){break;}}
-  final amount=total+current;if(start>=0&&amount>0){final name=words.take(start).join(' ').trim();if(name.isNotEmpty)return(name,amount);}return null;
+  if(digit!=null){
+    final amount=int.tryParse(digit.group(0)!.replaceAll(',',''))??0;
+    final name=s.substring(0,digit.start).trim();
+    if(amount>0&&name.isNotEmpty)return(name,amount);
+  }
+  const units={
+   'صفر':0,'واحد':1,'واحده':1,'احد':1,'احدي':1,'اثنين':2,'اثنان':2,'اتنين':2,'ثنين':2,
+   'ثلاثه':3,'ثلاث':3,'اربعه':4,'اربع':4,'خمسه':5,'خمس':5,'سته':6,'ست':6,
+   'سبعه':7,'ثمانيه':8,'ثمان':8,'تسعه':9,'عشره':10,'عشر':10,
+   'احدعشر':11,'اثناعشر':12,'اثني عشر':12,'ثلاثه عشر':13,'اربعه عشر':14,
+   'خمسه عشر':15,'سته عشر':16,'سبعه عشر':17,'ثمانيه عشر':18,'تسعه عشر':19,
+   'عشرين':20,'عشرون':20,'ثلاثين':30,'ثلاثون':30,'اربعين':40,'خمسين':50,
+   'ستين':60,'سبعين':70,'ثمانين':80,'تسعين':90,
+   'مئه':100,'ميه':100,'مائه':100,'مئتين':200,'مائتين':200,'ميتين':200,
+   'ثلاثمئه':300,'ثلاثمائه':300,'اربعمئه':400,'اربعمائه':400,'خمسمئه':500,
+   'خمسمائه':500,'ستمئه':600,'سبعمئه':700,'ثمانمئه':800,'تسعمئه':900,
+   'الف':1000,'الفين':2000,'الفان':2000,'الاف':1000,'مليون':1000000,'مليونين':2000000
+  };
+  final words=s.split(' ');
+  int first=-1,total=0,current=0;bool found=false;
+  for(var i=0;i<words.length;i++){
+    var w=words[i].replaceAll(',','');
+    if(w=='و')continue;
+    if(units.containsKey(w)){
+      if(first<0)first=i;
+      found=true;
+      final v=units[w]!;
+      if(v==1000||v==1000000){
+        total+=(current==0?1:current)*v;current=0;
+      }else if(v>=100){current+=v;}
+      else{current+=v;}
+      continue;
+    }
+    if(found)break;
+  }
+  final amount=total+current;
+  if(first>=0&&amount>0){
+    final name=words.take(first).join(' ').trim();
+    if(name.isNotEmpty)return(name,amount);
+  }
+  return null;
  }
  Future<void> processVoice(String words)async{final parsed=parseArabic(words);if(parsed==null){toast('لم أحدد الاسم والمبلغ. مثال: أبو محمد خمسة آلاف');return;}final name=TextEditingController(text:parsed.$1),amount=TextEditingController(text:parsed.$2.toString());if(confirmVoice){final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('تأكيد تسجيل الدين'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('النص المسموع: '+words),TextField(controller:name,decoration:const InputDecoration(labelText:'اسم العميل')),TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المبلغ'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد'))]));if(ok!=true)return;}await recordVoice(name.text,int.tryParse(norm(amount.text))??0,words);}
  Future<void> recordVoice(String name,int amount,String words)async{if(name.trim().isEmpty||amount<=0){toast('أدخل اسماً ومبلغاً صحيحاً');return;}final found=people.where((x)=>x['name']==name.trim()).toList();int id;if(found.isNotEmpty){id=found.first['id'] as int;}else{id=await (await DB.db).insert('customers',{'name':name.trim(),'phone':'','created_at':DateTime.now().toIso8601String()});}await DB.saveEntry(customerId:id,type:'debt',amount:amount,note:'تسجيل صوتي: '+words);if(mounted)setState(()=>recent='تم تسجيل '+money(amount)+' للعميل '+name);await reload();toast('تم حفظ الدين');}
