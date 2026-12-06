@@ -1,7 +1,7 @@
 name: deyon_baqala
 description: تطبيق ديون البقالة اليومية - يعمل دون إنترنت
 publish_to: "none"
-version: 1.0.0+1
+version: 1.1.0+2
 environment:
   sdk: ">=3.3.0 <4.0.0"
 dependencies:
@@ -15,6 +15,10 @@ dependencies:
   speech_to_text: ^7.0.0
   share_plus: ^10.0.2
   csv: ^6.0.0
+  file_picker: ^8.1.2
+  shared_preferences: ^2.3.2
+  pdf: ^3.11.1
+  printing: ^5.13.4
 dev_dependencies:
   flutter_test:
     sdk: flutter
